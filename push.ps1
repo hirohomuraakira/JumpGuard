@@ -32,9 +32,21 @@ if ($LASTEXITCODE -ne 0) {
     return
 }
 
-git push
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "推送失败，检查网络或登录状态（gh auth status）。"
+# 国内访问 GitHub 经常被重置，失败自动重试几次
+$pushed = $false
+for ($i = 1; $i -le 4; $i++) {
+    Write-Host "推送中（第 $i 次）..."
+    git push
+    if ($LASTEXITCODE -eq 0) {
+        $pushed = $true
+        break
+    }
+    if ($i -lt 4) { Start-Sleep -Seconds 5 }
+}
+
+if (-not $pushed) {
+    Write-Host ""
+    Write-Host "推送失败，提交已保存在本地。稍后重跑本脚本即可，或检查：gh auth status"
     return
 }
 
