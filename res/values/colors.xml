@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand">#2F6BFF</color>
+    <color name="brand_press">#1F4FD0</color>
+    <color name="bg">#F4F6FA</color>
+    <color name="card">#FFFFFF</color>
+    <color name="text">#12141A</color>
+    <color name="text_sub">#6B7280</color>
+    <color name="line">#E9ECF2</color>
+    <color name="ok">#15A34A</color>
+    <color name="bad">#E5484D</color>
+    <color name="amber">#D97706</color>
+    <color name="chip_bg">#EFF2F8</color>
+    <color name="white">#FFFFFF</color>
+</resources>

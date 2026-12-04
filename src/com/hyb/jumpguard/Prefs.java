@@ -1,0 +1,191 @@
+package com.hyb.jumpguard;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * 本地配置与记录存储。
+ */
+public final class Prefs {
+
+    private static final String FILE = "jumpguard";
+
+    public static final int MODE_STRICT = 0;
+    public static final int MODE_NORMAL = 1;
+    public static final int MODE_LOOSE = 2;
+
+    private Prefs() {
+    }
+
+    private static SharedPreferences sp(Context c) {
+        return c.getApplicationContext().getSharedPreferences(FILE, Context.MODE_PRIVATE);
+    }
+
+    public static boolean enabled(Context c) {
+        return sp(c).getBoolean("enabled", true);
+    }
+
+    public static void setEnabled(Context c, boolean v) {
+        sp(c).edit().putBoolean("enabled", v).apply();
+    }
+
+    public static int mode(Context c) {
+        return sp(c).getInt("mode", MODE_NORMAL);
+    }
+
+    public static void setMode(Context c, int m) {
+        sp(c).edit().putInt("mode", m).apply();
+    }
+
+    public static float shakeThreshold(Context c) {
+        return sp(c).getFloat("shake", 3.2f);
+    }
+
+    public static void setShakeThreshold(Context c, float v) {
+        sp(c).edit().putFloat("shake", v).apply();
+    }
+
+    /* ---------------- 永久放行 ---------------- */
+
+    public static Set<String> allowPairs(Context c) {
+        return new HashSet<>(sp(c).getStringSet("pairs", new HashSet<String>()));
+    }
+
+    public static void addPair(Context c, String src, String dst) {
+        Set<String> s = allowPairs(c);
+        s.add(src + "|" + dst);
+        sp(c).edit().putStringSet("pairs", s).apply();
+    }
+
+    public static void addWildcardPair(Context c, String dst) {
+        addPair(c, "*", dst);
+    }
+
+    public static void removePair(Context c, String key) {
+        Set<String> s = allowPairs(c);
+        s.remove(key);
+        sp(c).edit().putStringSet("pairs", s).apply();
+    }
+
+    public static boolean isAllowedPair(Context c, String src, String dst) {
+        Set<String> s = sp(c).getStringSet("pairs", new HashSet<String>());
+        return s.contains(src + "|" + dst) || s.contains("*|" + dst);
+    }
+
+    /* ---------------- 计数 ---------------- */
+
+    private static String today() {
+        return new SimpleDateFormat("yyyyMMdd", Locale.CHINA).format(new Date());
+    }
+
+    public static int todayCount(Context c) {
+        SharedPreferences p = sp(c);
+        if (!today().equals(p.getString("countDay", ""))) {
+            return 0;
+        }
+        return p.getInt("count", 0);
+    }
+
+    public static void bumpToday(Context c) {
+        SharedPreferences p = sp(c);
+        int n = today().equals(p.getString("countDay", "")) ? p.getInt("count", 0) : 0;
+        p.edit().putString("countDay", today()).putInt("count", n + 1).apply();
+    }
+
+    public static int totalCount(Context c) {
+        return sp(c).getInt("total", 0);
+    }
+
+    public static void bumpTotal(Context c) {
+        sp(c).edit().putInt("total", sp(c).getInt("total", 0) + 1).apply();
+    }
+
+    /* ---------------- 记录 ---------------- */
+
+    public static void addLog(Context c, String src, String dst, String reason, String action) {
+        try {
+            JSONArray old = logs(c);
+            JSONArray arr = new JSONArray();
+            JSONObject o = new JSONObject();
+            o.put("t", System.currentTimeMillis());
+            o.put("s", src == null ? "" : src);
+            o.put("d", dst == null ? "" : dst);
+            o.put("r", reason == null ? "" : reason);
+            o.put("a", action == null ? "" : action);
+            arr.put(o);
+            for (int i = 0; i < old.length() && i < 199; i++) {
+                arr.put(old.get(i));
+            }
+            sp(c).edit().putString("logs", arr.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    public static JSONArray logs(Context c) {
+        try {
+            return new JSONArray(sp(c).getString("logs", "[]"));
+        } catch (Exception e) {
+            return new JSONArray();
+        }
+    }
+
+    public static void clearLogs(Context c) {
+        sp(c).edit().remove("logs").apply();
+    }
+
+    /* ---------------- 崩溃兜底 ---------------- */
+
+    /** 用 commit 同步落盘，保证进程被杀之前写得进去 */
+    public static void addCrash(Context c, String stack) {
+        try {
+            JSONArray old = logs(c);
+            JSONArray arr = new JSONArray();
+            JSONObject o = new JSONObject();
+            o.put("t", System.currentTimeMillis());
+            o.put("s", "崩溃报告");
+            o.put("d", "");
+            o.put("r", stack == null ? "" : stack);
+            o.put("a", "需要修复");
+            arr.put(o);
+            for (int i = 0; i < old.length() && i < 30; i++) {
+                arr.put(old.get(i));
+            }
+            sp(c).edit().putString("logs", arr.toString()).commit();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void installCrashHandler(final Context c) {
+        try {
+            final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+            Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+                @Override
+                public void uncaughtException(Thread t, Throwable e) {
+                    try {
+                        java.io.StringWriter sw = new java.io.StringWriter();
+                        e.printStackTrace(new java.io.PrintWriter(sw));
+                        String s = sw.toString();
+                        if (s.length() > 1500) {
+                            s = s.substring(0, 1500);
+                        }
+                        addCrash(c.getApplicationContext(), s);
+                    } catch (Throwable ignored) {
+                    }
+                    if (prev != null) {
+                        prev.uncaughtException(t, e);
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+}
