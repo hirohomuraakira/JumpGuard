@@ -2,13 +2,13 @@
 <resources>
     <string name="app_name">跳转卫士</string>
     <string name="service_label">跳转卫士 · 应用跳转拦截</string>
-    <string name="acc_desc">拦截应用之间的自动跳转（开屏广告、摇一摇跳转、后台拉起等）。每次跳转都会先被拦下，必须由你单独授权后才会打开目标应用。</string>
+    <string name="acc_desc">自动识别并拦下应用发起的广告跳转（摇一摇、开屏即跳、无人操作自动跳）。正常操作不受影响，拦截时只用通知提示。</string>
 
     <string name="mode_strict">严格</string>
     <string name="mode_normal">标准</string>
     <string name="mode_loose">宽松</string>
 
-    <string name="mode_strict_desc">除系统界面与系统应用外，任何应用之间的切换都先拦截。最彻底，但点链接打开别的应用也会被拦。</string>
-    <string name="mode_normal_desc">拦截摇一摇跳转、应用刚启动就跳转、无操作自动跳转；你刚刚点过的跳转放行。从桌面打开应用不拦。</string>
-    <string name="mode_loose_desc">只拦截摇一摇跳转和应用刚启动就跳转，其余放行。干扰最小。</string>
+    <string name="mode_strict_desc">可疑信号累计 3 分就拦。对惯犯应用更敏感，适合广告特别多的机型。</string>
+    <string name="mode_normal_desc">默认。摇一摇、刚打开就跳、全程无人操作，这类高置信度广告跳转才会被拦；你点过的、跳去支付或浏览器的都放行。</string>
+    <string name="mode_loose_desc">需要 6 分才拦，只有「摇一摇 + 刚打开就跳 + 无人操作」同时成立才动手。几乎感觉不到它的存在。</string>
 </resources>

@@ -176,56 +176,6 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="悬浮窗权限"
-                        android:textColor="@color/text"
-                        android:textSize="14sp" />
-
-                    <TextView
-                        android:id="@+id/tv_overlay_state"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="未开启 · 用于弹拦截卡片"
-                        android:textColor="@color/amber"
-                        android:textSize="11sp" />
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/btn_overlay"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_btn_ghost"
-                    android:paddingStart="14dp"
-                    android:paddingTop="7dp"
-                    android:paddingEnd="14dp"
-                    android:paddingBottom="7dp"
-                    android:text="去开启"
-                    android:textColor="@color/brand"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginTop="12dp"
-                android:layout_marginBottom="12dp"
-                android:background="@color/line" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
                         android:text="通知权限"
                         android:textColor="@color/text"
                         android:textSize="14sp" />
@@ -471,7 +421,7 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- 永久放行 -->
+        <!-- 信任与放行 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -490,7 +440,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="永久放行的目标应用"
+                    android:text="信任与放行"
                     android:textColor="@color/text"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -513,7 +463,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="列表里的应用可以被任意应用直接打开，不再拦截"
+                android:text="被信任的应用跳到哪都不拦；放行的目标谁跳过去都放行"
                 android:textColor="@color/text_sub"
                 android:textSize="11.5sp" />
 
@@ -576,7 +526,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:lineSpacingExtra="4dp"
-            android:text="说明：拦截只针对「应用之间的跳转」，不会读取你的聊天内容。系统界面（通知栏、最近任务、设置、文件选择、权限弹窗）之间的切换不会拦截。"
+            android:text="说明：只拦「应用自己发起的跳转」，不读取任何内容。从桌面打开应用、你自己点链接、跳到支付宝/微信支付、跳到浏览器，都不会被拦。"
             android:textColor="@color/text_sub"
             android:textSize="11sp" />
 

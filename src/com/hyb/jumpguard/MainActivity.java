@@ -37,7 +37,7 @@ import java.util.Set;
 
 public class MainActivity extends Activity {
 
-    private TextView tvService, tvOverlay, tvNotif, tvModeDesc, tvToday, tvTotal;
+    private TextView tvService, tvNotif, tvModeDesc, tvToday, tvTotal;
     private TextView chipStrict, chipNormal, chipLoose, chipSensLow, chipSensMid, chipSensHigh;
     private Switch swEnable;
     private TextView tvSwitchDesc;
@@ -54,7 +54,6 @@ public class MainActivity extends Activity {
         applyInsets();
 
         tvService = findViewById(R.id.tv_service_state);
-        tvOverlay = findViewById(R.id.tv_overlay_state);
         tvNotif = findViewById(R.id.tv_notif_state);
         tvModeDesc = findViewById(R.id.tv_mode_desc);
         tvToday = findViewById(R.id.tv_today);
@@ -94,23 +93,6 @@ public class MainActivity extends Activity {
             }
         };
         findViewById(R.id.btn_service).setOnClickListener(openAcc);
-
-        findViewById(R.id.btn_overlay).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (Settings.canDrawOverlays(MainActivity.this)) {
-                    toast("悬浮窗权限已开启");
-                    return;
-                }
-                try {
-                    Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:" + getPackageName()));
-                    startActivity(i);
-                } catch (Exception e) {
-                    toast("打不开悬浮窗设置");
-                }
-            }
-        });
 
         findViewById(R.id.btn_notif).setOnClickListener(new View.OnClickListener() {
             @Override
@@ -171,7 +153,19 @@ public class MainActivity extends Activity {
         findViewById(R.id.btn_add_pair).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                showAddPairDialog();
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("添加")
+                        .setItems(new String[]{
+                                "信任一个应用（它跳去哪都不拦）",
+                                "始终放行一个目标应用"
+                        }, new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface dialog, int which) {
+                                showAppPicker(which == 0);
+                            }
+                        })
+                        .setNegativeButton("取消", null)
+                        .show();
             }
         });
 
@@ -218,10 +212,6 @@ public class MainActivity extends Activity {
         tvService.setText(svc ? "已开启 · 正在运行" : "未开启 · 核心权限");
         tvService.setTextColor(getColor(svc ? R.color.ok : R.color.bad));
 
-        boolean ov = Settings.canDrawOverlays(this);
-        tvOverlay.setText(ov ? "已开启 · 拦截卡片可弹出" : "未开启 · 只能走通知栏提示");
-        tvOverlay.setTextColor(getColor(ov ? R.color.ok : R.color.amber));
-
         boolean nf = Build.VERSION.SDK_INT < 33
                 || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED;
         tvNotif.setText(nf ? "已开启" : "未开启 · 通知栏提醒不可用");
@@ -232,7 +222,7 @@ public class MainActivity extends Activity {
 
         refreshMode();
         refreshSens();
-        renderPairs();
+        renderLists();
         renderLogs();
     }
 
@@ -264,51 +254,86 @@ public class MainActivity extends Activity {
 
     /* ---------------- 列表渲染 ---------------- */
 
-    private void renderPairs() {
+    private void renderLists() {
         boxPairs.removeAllViews();
-        Set<String> set = Prefs.allowPairs(this);
-        List<String> list = new ArrayList<>(set);
-        Collections.sort(list);
-        if (list.isEmpty()) {
-            boxPairs.addView(hint("还没有放行任何应用。被拦截时点「永久允许」会自动加到这里。"));
-            return;
+
+        List<String> tList = new ArrayList<>(Prefs.trustedSources(this));
+        Collections.sort(tList);
+        boxPairs.addView(sectionTitle("信任的应用 · 它发起的跳转一律不拦"));
+        if (tList.isEmpty()) {
+            boxPairs.addView(hint("还没有。被拦截时点通知上的「信任」就会加到这里。"));
+        } else {
+            for (String pkg : tList) {
+                addRow(labelOf(pkg), pkg, true);
+            }
         }
-        for (final String key : list) {
-            String[] parts = key.split("\\|", 2);
-            String src = parts.length > 0 ? parts[0] : "*";
-            String dst = parts.length > 1 ? parts[1] : key;
 
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(0, dp(9), 0, dp(9));
+        List<String> dList = new ArrayList<>(Prefs.allowedTargets(this));
+        Collections.sort(dList);
+        boxPairs.addView(sectionTitle("始终放行的目标 · 跳到这些应用不拦"));
+        int shown = 0;
+        for (String pkg : dList) {
+            if (!Prefs.isPaymentTarget(pkg) && !installed(pkg)) {
+                continue;
+            }
+            addRow(labelOf(pkg), pkg, false);
+            shown++;
+        }
+        if (shown == 0) {
+            boxPairs.addView(hint("还没有。"));
+        }
+    }
 
-            TextView tv = new TextView(this);
-            tv.setText(("*".equals(src) ? "任何应用 → " : labelOf(src) + " → ") + labelOf(dst));
-            tv.setTextSize(13f);
-            tv.setTextColor(getColor(R.color.text));
-            row.addView(tv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+    private void addRow(String text, final String pkg, final boolean isTrust) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(8), 0, dp(8));
 
-            TextView del = new TextView(this);
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(13f);
+        tv.setTextColor(getColor(R.color.text));
+        row.addView(tv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        boolean fixed = !isTrust && Prefs.isPaymentTarget(pkg);
+        TextView del = new TextView(this);
+        if (fixed) {
+            del.setText("支付类");
+            del.setTextColor(getColor(R.color.text_sub));
+        } else {
             del.setText("移除");
-            del.setTextSize(12f);
             del.setTextColor(getColor(R.color.bad));
-            del.setPadding(dp(10), dp(4), dp(4), dp(4));
             del.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    Prefs.removePair(MainActivity.this, key);
-                    renderPairs();
+                    if (isTrust) {
+                        Prefs.untrustSource(MainActivity.this, pkg);
+                    } else {
+                        Prefs.unallowTarget(MainActivity.this, pkg);
+                    }
+                    renderLists();
                 }
             });
-            row.addView(del);
-            boxPairs.addView(row);
-
-            View line = new View(this);
-            line.setBackgroundColor(getColor(R.color.line));
-            boxPairs.addView(line, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.6f))));
         }
+        del.setTextSize(12f);
+        del.setPadding(dp(10), dp(4), dp(4), dp(4));
+        row.addView(del);
+        boxPairs.addView(row);
+
+        View line = new View(this);
+        line.setBackgroundColor(getColor(R.color.line));
+        boxPairs.addView(line, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.6f))));
+    }
+
+    private TextView sectionTitle(String s) {
+        TextView tv = new TextView(this);
+        tv.setText(s);
+        tv.setTextSize(12.5f);
+        tv.setTextColor(getColor(R.color.text_sub));
+        tv.setPadding(0, dp(12), 0, dp(2));
+        return tv;
     }
 
     private void renderLogs() {
@@ -366,7 +391,7 @@ public class MainActivity extends Activity {
 
     /* ---------------- 添加永久放行 ---------------- */
 
-    private void showAddPairDialog() {
+    private void showAppPicker(final boolean trust) {
         final List<String> pkgs = new ArrayList<>();
         final List<String> labels = new ArrayList<>();
         PackageManager pm = getPackageManager();
@@ -403,27 +428,20 @@ public class MainActivity extends Activity {
             sortedLabel.add(labels.get(i));
         }
 
-        final boolean[] checked = new boolean[sortedPkg.size()];
         new AlertDialog.Builder(this)
-                .setTitle("选择永久放行的目标应用")
-                .setMultiChoiceItems(sortedLabel.toArray(new String[0]), checked,
-                        new android.content.DialogInterface.OnMultiChoiceClickListener() {
+                .setTitle(trust ? "信任一个应用（它跳去哪都不拦）" : "始终放行一个目标应用")
+                .setItems(sortedLabel.toArray(new String[0]),
+                        new android.content.DialogInterface.OnClickListener() {
                             @Override
-                            public void onClick(android.content.DialogInterface dialog, int which, boolean isChecked) {
-                                checked[which] = isChecked;
+                            public void onClick(android.content.DialogInterface dialog, int which) {
+                                if (trust) {
+                                    Prefs.trustSource(MainActivity.this, sortedPkg.get(which));
+                                } else {
+                                    Prefs.allowTarget(MainActivity.this, sortedPkg.get(which));
+                                }
+                                renderLists();
                             }
                         })
-                .setPositiveButton("保存", new android.content.DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(android.content.DialogInterface dialog, int which) {
-                        for (int i = 0; i < checked.length; i++) {
-                            if (checked[i]) {
-                                Prefs.addWildcardPair(MainActivity.this, sortedPkg.get(i));
-                            }
-                        }
-                        renderPairs();
-                    }
-                })
                 .setNegativeButton("取消", null)
                 .show();
     }
@@ -453,6 +471,15 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {
         }
         return false;
+    }
+
+    private boolean installed(String pkg) {
+        try {
+            getPackageManager().getApplicationInfo(pkg, 0);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private String labelOf(String pkg) {

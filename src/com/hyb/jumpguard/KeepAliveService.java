@@ -22,8 +22,8 @@ import java.util.List;
  */
 public class KeepAliveService extends Service {
 
-    private static final String CHANNEL = "running";
-    private static final int NOTIF_ID = 1001;
+    static final String CHANNEL = "running";
+    static final int NOTIF_ID = 1001;
 
     public static void start(Context c) {
         try {
@@ -77,10 +77,11 @@ public class KeepAliveService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_shield)
-                .setContentTitle("跳转卫士正在拦截")
-                .setContentText("应用自动跳转会被拦下，并请求你单独授权")
+                .setContentTitle("跳转卫士正在运行")
+                .setContentText("静默识别广告跳转，正常情况下不会打扰你")
                 .setOngoing(true)
                 .setShowWhen(false)
+                .setGroup("jumpguard_fg")
                 .setContentIntent(pi)
                 .build();
     }
@@ -125,3 +126,4 @@ public class KeepAliveService extends Service {
         return false;
     }
 }
+

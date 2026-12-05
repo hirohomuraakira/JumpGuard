@@ -142,6 +142,94 @@ public final class Prefs {
         sp(c).edit().remove("logs").apply();
     }
 
+    /* ---------------- 信任模型（v2） ---------------- */
+
+    private static final String[] DEFAULT_TARGETS = {
+            "com.eg.android.AlipayGphone",   // 支付宝
+            "com.tencent.mm",                 // 微信 / 微信支付
+            "com.unionpay",                   // 云闪付
+            "com.android.chrome",
+            "com.tencent.mtt",
+            "com.uc.browser",
+            "com.heytap.browser",
+            "com.android.browser",
+    };
+
+    /** 被信任的源应用：它发起的任何跳转都不拦 */
+    public static Set<String> trustedSources(Context c) {
+        return new HashSet<>(sp(c).getStringSet("trusted", new HashSet<String>()));
+    }
+
+    public static void trustSource(Context c, String pkg) {
+        Set<String> s = trustedSources(c);
+        s.add(pkg);
+        sp(c).edit().putStringSet("trusted", s).apply();
+    }
+
+    public static void untrustSource(Context c, String pkg) {
+        Set<String> s = trustedSources(c);
+        s.remove(pkg);
+        sp(c).edit().putStringSet("trusted", s).apply();
+    }
+
+    public static boolean isTrustedSource(Context c, String pkg) {
+        return trustedSources(c).contains(pkg);
+    }
+
+    /** 始终放行的目标应用 */
+    public static Set<String> allowedTargets(Context c) {
+        Set<String> s = new HashSet<>(sp(c).getStringSet("targets", new HashSet<String>()));
+        if (s.isEmpty()) {
+            for (String p : DEFAULT_TARGETS) {
+                s.add(p);
+            }
+        }
+        return s;
+    }
+
+    public static void allowTarget(Context c, String pkg) {
+        Set<String> s = allowedTargets(c);
+        s.add(pkg);
+        sp(c).edit().putStringSet("targets", s).apply();
+    }
+
+    public static void unallowTarget(Context c, String pkg) {
+        Set<String> s = allowedTargets(c);
+        s.remove(pkg);
+        sp(c).edit().putStringSet("targets", s).apply();
+    }
+
+    public static boolean isAllowedTarget(Context c, String pkg) {
+        return allowedTargets(c).contains(pkg);
+    }
+
+    /** 支付类目标：无论什么情况都不拦 */
+    public static boolean isPaymentTarget(String pkg) {
+        return "com.eg.android.AlipayGphone".equals(pkg) || "com.tencent.mm".equals(pkg);
+    }
+
+    /** 累计拦截次数，用于判断某个源应用是不是「惯犯」 */
+    public static void bumpBlocked(Context c, String src) {
+        SharedPreferences p = sp(c);
+        p.edit().putInt("bc_" + src, p.getInt("bc_" + src, 0) + 1).apply();
+    }
+
+    public static int blockedCount(Context c, String src) {
+        return sp(c).getInt("bc_" + src, 0);
+    }
+
+    public static boolean isSuspect(Context c, String src) {
+        return blockedCount(c, src) >= 2;
+    }
+
+    public static boolean notifyEnabled(Context c) {
+        return sp(c).getBoolean("notify", true);
+    }
+
+    public static void setNotifyEnabled(Context c, boolean v) {
+        sp(c).edit().putBoolean("notify", v).apply();
+    }
+
     /* ---------------- 崩溃兜底 ---------------- */
 
     /** 用 commit 同步落盘，保证进程被杀之前写得进去 */
