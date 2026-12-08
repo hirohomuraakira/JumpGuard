@@ -43,6 +43,8 @@ public class GuardService extends AccessibilityService implements SensorEventLis
     private long fgSince;
     /** 再上一个前台应用，用于识别「按返回键回到上一级」 */
     private String prevPkg;
+    /** 最近一次停留在系统界面（通知栏 / 最近任务 / 锁屏）的时刻 */
+    private long lastSysUiAt;
 
     private long lastClickAt;
     private long lastShakeAt;
@@ -214,6 +216,11 @@ public class GuardService extends AccessibilityService implements SensorEventLis
         // 系统弹窗（ColorOS 的「应用跳转确认」、权限框）不参与前后台判定
         if (!isLauncher(pkg) && isSystemApp(pkg)) {
             Diag.w("skip system window " + pkg);
+            // 只有通知栏/锁屏这类系统界面才算「用户刚从系统界面过来」；
+            // 权限框、安装器不算，避免在系统里待久了出来被误放行
+            if ("com.android.systemui".equals(pkg) || "android".equals(pkg)) {
+                lastSysUiAt = now;
+            }
             return;
         }
 
@@ -272,9 +279,23 @@ public class GuardService extends AccessibilityService implements SensorEventLis
             visit(pkg, now);
             return;
         }
-        // 返回上一级（摇一摇除外，摇一摇一定是广告）
+        // 摇一摇是物理动作，优先级最高：不管有没有点击、是不是刚离开系统界面，都算广告
         boolean shaking = lastShakeAt > 0 && now - lastShakeAt < 2500;
-        if (cameBack && !shaking) {
+        if (shaking) {
+            recent.remove(pkg);
+            block(prev, pkg, "摇一摇触发 · 强制拦截");
+            return;
+        }
+
+        // 刚离开通知栏/锁屏（点消息进入应用）：一定是用户自己点的
+        if (lastSysUiAt > 0 && now - lastSysUiAt < 4000) {
+            Diag.w("from system ui " + pkg);
+            visit(pkg, now);
+            return;
+        }
+
+        // 返回上一级（按返回键回到上一个应用）
+        if (cameBack) {
             visit(pkg, now);
             return;
         }
@@ -285,20 +306,16 @@ public class GuardService extends AccessibilityService implements SensorEventLis
     /** 评分判定 */
     private void judge(String prev, String pkg, long now, long prevSince) {
         int mode = Prefs.mode(this);
-        int threshold = mode == Prefs.MODE_STRICT ? 3 : (mode == Prefs.MODE_LOOSE ? 6 : 4);
+        int threshold = mode == Prefs.MODE_STRICT ? 4 : (mode == Prefs.MODE_LOOSE ? 8 : 6);
 
         long lastInput = Math.max(lastClickAt, lastTouchAt);
-        boolean inputJustNow = lastInput > 0 && now - lastInput < 1500;
-        boolean shaken = lastShakeAt > 0 && now - lastShakeAt < 2500;
+        // 2.5 秒：点通知到应用真正起来有动画和冷启动延迟，窗口放宽一点
+        boolean inputJustNow = lastInput > 0 && now - lastInput < 2500;
         long prevDur = prevSince == 0 ? Long.MAX_VALUE : now - prevSince;
 
         int score = 0;
         List<String> why = new ArrayList<>();
 
-        if (shaken) {
-            score += 4;
-            why.add("摇一摇");
-        }
         if (prevDur < 2500) {
             score += 3;
             why.add("刚打开就跳");

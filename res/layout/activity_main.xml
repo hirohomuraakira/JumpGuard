@@ -47,7 +47,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="禁止应用自动跳转 · 每次跳转单独授权"
+                    android:text="静默识别广告跳转 · 平时不打扰你"
                     android:textColor="@color/text_sub"
                     android:textSize="12sp" />
             </LinearLayout>

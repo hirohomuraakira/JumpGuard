@@ -8,7 +8,7 @@
     <string name="mode_normal">标准</string>
     <string name="mode_loose">宽松</string>
 
-    <string name="mode_strict_desc">可疑信号累计 3 分就拦。对惯犯应用更敏感，适合广告特别多的机型。</string>
-    <string name="mode_normal_desc">默认。摇一摇、刚打开就跳、全程无人操作，这类高置信度广告跳转才会被拦；你点过的、跳去支付或浏览器的都放行。</string>
-    <string name="mode_loose_desc">需要 6 分才拦，只有「摇一摇 + 刚打开就跳 + 无人操作」同时成立才动手。几乎感觉不到它的存在。</string>
+    <string name="mode_strict_desc">「没人碰屏幕」这一条就足以拦下（4 分），适合广告特别多的机型。</string>
+    <string name="mode_normal_desc">默认。要两个信号叠加才拦：开屏广告 3+4=7 分；摇一摇直接拦。从通知栏点消息、跳支付或浏览器都放行。</string>
+    <string name="mode_loose_desc">需要 8 分才拦，几乎只有开屏广告叠加惯犯应用才会动手。基本感觉不到它的存在。</string>
 </resources>
