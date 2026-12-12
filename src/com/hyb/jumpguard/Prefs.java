@@ -218,17 +218,105 @@ public final class Prefs {
     }
 
     /** 累计拦截次数，用于判断某个源应用是不是「惯犯」 */
-    public static void bumpBlocked(Context c, String src) {
-        SharedPreferences p = sp(c);
-        p.edit().putInt("bc_" + src, p.getInt("bc_" + src, 0) + 1).apply();
+    public static void bumpBlocked(Context c, String src, long nowMs) {
+        StringBuilder sb = new StringBuilder();
+        String old = sp(c).getString("bcv", "");
+        long cutoff = nowMs - 6 * 3600_000L;
+        if (!old.isEmpty()) {
+            for (String seg : old.split(";")) {
+                int i = seg.lastIndexOf('|');
+                if (i <= 0) {
+                    continue;
+                }
+                try {
+                    long ts = Long.parseLong(seg.substring(i + 1));
+                    if (ts >= cutoff) {
+                        sb.append(seg).append(';');
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        sb.append(src).append('|').append(nowMs).append(';');
+        sp(c).edit().putString("bcv", sb.toString()).apply();
     }
 
     public static int blockedCount(Context c, String src) {
-        return sp(c).getInt("bc_" + src, 0);
+        return blockedCount(c, src, 2 * 3600_000L, System.currentTimeMillis());
+    }
+
+    /** 只统计最近 windowMs 内的拦截：老账不再算分，避免一次误判永久背上污点 */
+    public static int blockedCount(Context c, String src, long windowMs, long nowMs) {
+        String old = sp(c).getString("bcv", "");
+        if (old.isEmpty()) {
+            return 0;
+        }
+        int n = 0;
+        long cutoff = nowMs - windowMs;
+        for (String seg : old.split(";")) {
+            int i = seg.lastIndexOf('|');
+            if (i <= 0) {
+                continue;
+            }
+            if (!seg.substring(0, i).equals(src)) {
+                continue;
+            }
+            try {
+                if (Long.parseLong(seg.substring(i + 1)) >= cutoff) {
+                    n++;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return n;
     }
 
     public static boolean isSuspect(Context c, String src) {
         return blockedCount(c, src) >= 2;
+    }
+
+    /* ---------------- 路径习惯 ---------------- */
+
+    /**
+     * 用户自己走通的路径（没被拦的那些）。同一对走够 4 次，就当成熟路，
+     * 24 小时内直接放行——插件自己学会哪些跳转是日常，不用用户一条条加白名单。
+     */
+    public static void noteHabit(Context c, String src, String dst) {
+        if (src == null || dst == null) {
+            return;
+        }
+        try {
+            long now = System.currentTimeMillis();
+            org.json.JSONObject all = new org.json.JSONObject(sp(c).getString("habits", "{}"));
+            String key = src + ">" + dst;
+            org.json.JSONObject o = all.optJSONObject(key);
+            long last = o == null ? 0 : o.optLong("t", 0);
+            int n = (o == null || now - last > 24 * 3600_000L) ? 0 : o.optInt("n", 0);
+            all.put(key, new org.json.JSONObject().put("n", n + 1).put("t", now));
+            // 只留最近 60 条，别把配置撑大
+            if (all.length() > 60) {
+                java.util.Iterator<String> it = all.keys();
+                if (it.hasNext()) {
+                    all.remove(it.next());
+                }
+            }
+            sp(c).edit().putString("habits", all.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    public static boolean isHabitPath(Context c, String src, String dst) {
+        try {
+            org.json.JSONObject all = new org.json.JSONObject(sp(c).getString("habits", "{}"));
+            org.json.JSONObject o = all.optJSONObject(src + ">" + dst);
+            if (o == null) {
+                return false;
+            }
+            return o.optInt("n", 0) >= 4
+                    && System.currentTimeMillis() - o.optLong("t", 0) < 24 * 3600_000L;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     public static boolean notifyEnabled(Context c) {

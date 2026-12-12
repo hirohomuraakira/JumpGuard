@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -55,8 +56,18 @@ public class GuardService extends AccessibilityService implements SensorEventLis
     private float shakeThresholdCache = 8.0f;
     private long shakeThresholdAt;
     private long lastTouchAt;
+    /** 任何「人在操作」的痕迹：点击、长按、滚动、输入 */
+    private long lastInteractAt;
     private boolean touchSeen;
     private boolean clickSeen;
+    /** 最近一次离开桌面的时刻（桌面启动时系统会插入一个几毫秒的过渡帧） */
+    private long lastLauncherAt;
+    /** 当前窗口的类名，用于识别开屏广告页 */
+    private String fgClass;
+    /** 同一路径短期内反复被拦时，进入静默，避免一直顶回去打扰用户 */
+    private final Map<String, int[]> pairBlocks = new HashMap<>();
+    private final Map<String, Long> pairBlockStart = new HashMap<>();
+    private final Map<String, Long> pairSilentUntil = new HashMap<>();
 
     private String bypassPkg;
     private long bypassUntil;
@@ -194,11 +205,17 @@ public class GuardService extends AccessibilityService implements SensorEventLis
         long now = SystemClock.elapsedRealtime();
         int type = event.getEventType();
 
-        if (type == AccessibilityEvent.TYPE_VIEW_CLICKED) {
-            lastClickAt = now;
-            if (!clickSeen) {
-                clickSeen = true;
-                android.util.Log.i(TAG, "click events available");
+        if (type == AccessibilityEvent.TYPE_VIEW_CLICKED
+                || type == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED
+                || type == AccessibilityEvent.TYPE_VIEW_SCROLLED
+                || type == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
+            lastInteractAt = now;
+            if (type == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+                lastClickAt = now;
+                if (!clickSeen) {
+                    clickSeen = true;
+                    android.util.Log.i(TAG, "click events available");
+                }
             }
             return;
         }
@@ -237,6 +254,7 @@ public class GuardService extends AccessibilityService implements SensorEventLis
 
         String prev = fgPkg;
         long prevSince = fgSince;
+        String prevClass = fgClass;
 
         // 系统弹窗（ColorOS 的「应用跳转确认」、权限框）不参与前后台判定
         if (!isLauncher(pkg) && isSystemApp(pkg)) {
@@ -249,9 +267,16 @@ public class GuardService extends AccessibilityService implements SensorEventLis
             return;
         }
 
+        CharSequence cls = event.getClassName();
+        String clsName = cls == null ? "" : cls.toString();
+
         fgPkg = pkg;
         fgSince = now;
+        fgClass = clsName;
 
+        if (isLauncher(pkg) || isLauncher(prev)) {
+            lastLauncherAt = now;
+        }
         // 目标已经退场，取消后续回退，避免把源应用也关掉
         if (backTarget != null && !backTarget.equals(pkg)) {
             if (pendingBack1 != null) {
@@ -286,6 +311,15 @@ public class GuardService extends AccessibilityService implements SensorEventLis
             visit(pkg, now);
             return;
         }
+        // 过渡帧：ColorOS 从桌面启动应用时，会先把上一个前台应用报出来几毫秒
+        // （真机日志里见过 4ms / 66ms），它不是用户真的在用这个应用，不能当源应用。
+        if (prevSince > 0 && now - prevSince < 400 && !isLauncher(prev)) {
+            Diag.w("ghost frame " + prev + " " + (now - prevSince) + "ms");
+            // 把「上一个应用」还原成过渡帧之前那个，别让它污染后面的返回识别
+            prevPkg = back;
+            visit(pkg, now);
+            return;
+        }
         if (pkg.equals(bypassPkg) && now < bypassUntil) {
             bypassPkg = null;
             visit(pkg, now);
@@ -302,6 +336,12 @@ public class GuardService extends AccessibilityService implements SensorEventLis
             visit(pkg, now);
             return;
         }
+        // 你已经走过很多次的路径：插件自己记住，不再拦
+        if (Prefs.isHabitPath(this, prev, pkg)) {
+            Diag.w("habit path " + prev + " -> " + pkg);
+            visit(pkg, now);
+            return;
+        }
         // 支付类目标：直接放行
         if (Prefs.isPaymentTarget(pkg)) {
             Diag.w("payment target " + pkg);
@@ -309,7 +349,7 @@ public class GuardService extends AccessibilityService implements SensorEventLis
             return;
         }
         // 刚离开通知栏/锁屏（点消息进入应用）：一定是用户自己点的
-        if (lastSysUiAt > 0 && now - lastSysUiAt < 4000) {
+        if (lastSysUiAt > 0 && now - lastSysUiAt < 6000) {
             Diag.w("from system ui " + pkg);
             visit(pkg, now);
             return;
@@ -321,57 +361,117 @@ public class GuardService extends AccessibilityService implements SensorEventLis
             return;
         }
 
-        judge(prev, pkg, now, prevSince);
+        judge(prev, pkg, prevClass, now, prevSince);
+    }
+
+    /** 判定用：目标应用的主入口 Activity（广告几乎都拉这个） */
+    private final Map<String, String> entryClassCache = new HashMap<>();
+
+    private boolean isEntryActivity(String pkg, String cls) {
+        if (cls == null || cls.isEmpty()) {
+            return false;
+        }
+        String entry = entryClassCache.get(pkg);
+        if (entry == null) {
+            try {
+                Intent it = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+                it.setPackage(pkg);
+                ResolveInfo ri = getPackageManager().resolveActivity(it, 0);
+                entry = ri != null && ri.activityInfo != null ? ri.activityInfo.name : "";
+            } catch (Exception e) {
+                entry = "";
+            }
+            entryClassCache.put(pkg, entry);
+        }
+        return !entry.isEmpty() && entry.equals(cls);
+    }
+
+    /** 类名像开屏/广告页：SplashActivity、WelcomeActivity、LoadingActivity、AdActivity… */
+    private static boolean looksLikeSplash(String cls) {
+        if (cls == null || cls.isEmpty()) {
+            return false;
+        }
+        String s = cls.toLowerCase(Locale.US);
+        String simple = s.substring(s.lastIndexOf('.') + 1);
+        return simple.contains("splash") || simple.contains("welcome")
+                || simple.contains("loading") || simple.contains("launch")
+                || simple.contains("guide") || simple.contains("advert")
+                || simple.equals("adactivity") || simple.startsWith("ad_")
+                || simple.contains("openscreen");
     }
 
     /** 评分判定 */
-    private void judge(String prev, String pkg, long now, long prevSince) {
+    private void judge(String prev, String pkg, String prevClass, long now, long prevSince) {
         int mode = Prefs.mode(this);
-        int threshold = mode == Prefs.MODE_STRICT ? 4 : (mode == Prefs.MODE_LOOSE ? 8 : 6);
+        int threshold = mode == Prefs.MODE_STRICT ? 6 : (mode == Prefs.MODE_LOOSE ? 9 : 7);
 
-        long lastInput = Math.max(lastClickAt, lastTouchAt);
-        // 2.5 秒：点通知到应用真正起来有动画和冷启动延迟，窗口放宽一点
-        boolean inputJustNow = lastInput > 0 && now - lastInput < 2500;
-        boolean shaken = now < shakeUntil;
+        // 同一条路径短期内已被拦过两次：静默一会儿，别一直顶回去
+        String pairKey = prev + ">" + pkg;
+        Long silent = pairSilentUntil.get(pairKey);
+        if (silent != null && now < silent) {
+            Diag.w("silent pair " + pairKey);
+            visit(pkg, now);
+            return;
+        }
+
+        long lastInput = Math.max(Math.max(lastClickAt, lastTouchAt), lastInteractAt);
+        boolean inputJustNow = lastInput > 0 && now - lastInput < 3000;
         long prevDur = prevSince == 0 ? Long.MAX_VALUE : now - prevSince;
+
+        // 摇一摇碰上正在操作（游戏、滑动）大概率是手在动，不算
+        boolean shaken = now < shakeUntil && !(lastInteractAt > 0 && now - lastInteractAt < 1500);
+        boolean quickJump = prevDur > 0 && prevDur < 2500;
+        boolean splash = looksLikeSplash(prevClass);
+        boolean entry = isEntryActivity(pkg, fgClass);
+        // 进入源应用后一直没有过任何操作痕迹
+        boolean quietSinceEntry = lastInput == 0 || lastInput < prevSince;
 
         int score = 0;
         List<String> why = new ArrayList<>();
 
         if (shaken) {
-            score += 6;
+            score += 5;
             why.add("摇一摇");
         }
-        if (prevDur < 2500) {
-            score += 3;
+        if (splash) {
+            score += 4;
+            why.add("广告启动页");
+        }
+        if (quickJump) {
+            score += 5;
             why.add("刚打开就跳");
         }
-        if (!inputJustNow) {
-            score += 4;
-            why.add("没人碰屏幕");
+        if (entry) {
+            score += 1;
+            why.add("跳到目标主界面");
+        }
+        if (quietSinceEntry) {
+            score += 2;
+            why.add("全程没有操作");
         }
         if (Prefs.isSuspect(this, prev)) {
             score += 2;
             why.add("多次被拦");
         }
         if (inputJustNow) {
-            score -= 6;
+            score -= 8;
+            why.add("刚点过屏幕");
         }
         if (Prefs.isAllowedTarget(this, pkg)) {
             score -= 5;
         }
 
-        // 必须有「广告形态」证据：摇一摇，或者刚打开就跳。
-        // 只有「没人碰屏幕」绝不能单独触发——ColorOS 上大量点击不上报，
-        // 拿它单独判定就是会误伤从通知栏点消息这类正常操作。
-        boolean adShape = shaken || prevDur < 2500;
+        // 广告形态：摇一摇 / 广告启动页 / 开屏就跳，至少要有一样
+        boolean adShape = shaken || splash || quickJump;
 
         String detail = join(why) + " · " + score + "分/" + threshold + "分";
         if (score >= threshold && adShape) {
             recent.remove(pkg);
-            block(prev, pkg, detail);
+            block(pairKey, prev, pkg, detail, now);
         } else {
             Diag.w("pass " + prev + " -> " + pkg + " " + detail);
+            // 用户自己走通的路径记一笔，走得多就当成习惯放行
+            Prefs.noteHabit(this, prev, pkg);
             visit(pkg, now);
         }
     }
@@ -406,16 +506,32 @@ public class GuardService extends AccessibilityService implements SensorEventLis
 
     /* ================= 拦截 ================= */
 
-    private void block(final String src, final String dst, final String reason) {
+    private void block(String pairKey, final String src, final String dst, final String reason, long now) {
         Diag.w("BLOCK " + src + " -> " + dst + " reason=" + reason);
 
         Prefs.bumpToday(this);
         Prefs.bumpTotal(this);
-        Prefs.bumpBlocked(this, src);
+        Prefs.bumpBlocked(this, src, System.currentTimeMillis());
         Prefs.addLog(this, src, dst, reason, "已拦截");
         backTarget = dst;
         lastBlockedPkg = dst;
-        lastBlockedAt = SystemClock.elapsedRealtime();
+        lastBlockedAt = now;
+
+        // 同一条路径 10 分钟内拦到第二次，就静默 15 分钟：
+        // 再拦下去只会变成「顶回去 → 又被拉起」的拉锯，反而更打扰
+        Long start = pairBlockStart.get(pairKey);
+        if (start == null || now - start > 600000) {
+            pairBlockStart.put(pairKey, now);
+            pairBlocks.put(pairKey, new int[]{1});
+        } else {
+            int[] n = pairBlocks.get(pairKey);
+            int v = (n == null ? 0 : n[0]) + 1;
+            pairBlocks.put(pairKey, new int[]{v});
+            if (v >= 2) {
+                pairSilentUntil.put(pairKey, now + 900000);
+                Diag.w("silent 15min " + pairKey);
+            }
+        }
 
         main.postDelayed(pendingBack1 = new Runnable() {
             @Override

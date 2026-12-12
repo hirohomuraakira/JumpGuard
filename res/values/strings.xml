@@ -8,7 +8,7 @@
     <string name="mode_normal">标准</string>
     <string name="mode_loose">宽松</string>
 
-    <string name="mode_strict_desc">4 分且像广告就拦。比标准更敏感，但仍然只认摇一摇和开屏即跳，只有「没人碰屏幕」不拦。</string>
-    <string name="mode_normal_desc">默认。要 6 分，且必须有摇一摇或开屏即跳其中一条。从通知栏点消息、跳支付或浏览器都放行。</string>
-    <string name="mode_loose_desc">需要 8 分才拦，几乎只有开屏广告叠加惯犯应用才会动手。基本感觉不到它的存在。</string>
+    <string name="mode_strict_desc">6 分就拦：应用刚打开就自己跳走、期间没有任何操作，直接顶回。适合广告特别多的机型。</string>
+    <string name="mode_normal_desc">默认。7 分才拦：开屏广告（5+2）会拦，停留一会儿再正常切换（4 分）不管。通知栏、支付、浏览器都放行。</string>
+    <string name="mode_loose_desc">9 分才拦，基本只有摇一摇叠加开屏广告才会动手。几乎感觉不到它的存在。</string>
 </resources>
