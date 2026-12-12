@@ -40,6 +40,9 @@ import java.util.Set;
 
 public class MainActivity extends Activity {
 
+    private static final String BOOT_PATH =
+            "设置 → 应用 → 自启动 → 滑到「禁止 N 个应用自启动」区 → 打开「跳转卫士」";
+
     private TextView tvService, tvNotif, tvModeDesc, tvToday, tvTotal;
     private TextView chipStrict, chipNormal, chipLoose, chipSensLow, chipSensMid, chipSensHigh;
     private Switch swEnable;
@@ -81,6 +84,18 @@ public class MainActivity extends Activity {
             @Override
             public void onClick(View v) {
                 openAutoStartSettings();
+            }
+        });
+        findViewById(R.id.btn_boot_copy).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                copyBootPath();
+            }
+        });
+        findViewById(R.id.btn_appdetail).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openAppDetail();
             }
         });
         findViewById(R.id.btn_restore).setOnClickListener(new View.OnClickListener() {
@@ -274,7 +289,7 @@ public class MainActivity extends Activity {
         tvRestore.setText(can ? "已授权 · 重启或升级后自动恢复" : "未授权 · 被系统关掉后要手动开");
         tvRestore.setTextColor(getColor(can ? R.color.ok : R.color.amber));
 
-        tvBoot.setText("点右侧进入系统自启动管理");
+        tvBoot.setText("设置 → 应用 → 自启动 → 打开「跳转卫士」");
         tvBoot.setTextColor(getColor(R.color.amber));
     }
 
@@ -302,11 +317,14 @@ public class MainActivity extends Activity {
     }
 
     private void openAutoStartSettings() {
+        // ColorOS 17 的自启动页在 com.oplus.battery 里，被 oplus.permission.OPLUS_COMPONENT_SAFE
+        // 这种签名级权限锁着，第三方应用调 startActivity 会被 SecurityException 顶回来。
+        // 所以先按真实存在的组件试，全被挡就退回设置首页 + 把路径复制到剪贴板。
         String[][] targets = {
+                {"com.oplus.battery", "com.oplus.startupapp.view.StartupAppListActivity"},
                 {"com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"},
                 {"com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"},
                 {"com.oplus.safecenter", "com.oplus.safecenter.startupapp.StartupAppListActivity"},
-                {"com.oplus.battery", "com.oplus.powermanager.fuelgaue.PowerUsageModelActivity"},
         };
         for (String[] t : targets) {
             try {
@@ -314,29 +332,44 @@ public class MainActivity extends Activity {
                 i.setComponent(new ComponentName(t[0], t[1]));
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(i);
-                toast("在自启动管理里允许「跳转卫士」");
+                toast("在列表里找到「跳转卫士」并打开");
                 return;
             } catch (Throwable ignored) {
             }
         }
-        new AlertDialog.Builder(this)
-                .setTitle("ColorOS 要开两处")
-                .setMessage("1. 设置 → 应用 → 自启动管理 → 允许「跳转卫士」\n\n"
-                        + "2. 设置 → 电池 → 应用耗电管理 → 跳转卫士 → 允许后台运行\n\n"
-                        + "另外在最近任务里下拉卡片可以锁定后台。")
-                .setPositiveButton("打开应用详情", new android.content.DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(android.content.DialogInterface dialog, int which) {
-                        try {
-                            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                            i.setData(Uri.parse("package:" + getPackageName()));
-                            startActivity(i);
-                        } catch (Exception ignored) {
-                        }
-                    }
-                })
-                .setNegativeButton("知道了", null)
-                .show();
+        copyToClipboard("jumpguard-boot-path", BOOT_PATH);
+        try {
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
+            toast("系统不让应用直达自启动页，路径已复制：应用 → 自启动");
+        } catch (Throwable ignored) {
+            openAppDetail();
+        }
+    }
+
+    private void copyBootPath() {
+        copyToClipboard("jumpguard-boot-path", BOOT_PATH);
+        toast("已复制：设置 → 应用 → 自启动");
+    }
+
+    private void copyToClipboard(String label, String text) {
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText(label, text));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void openAppDetail() {
+        try {
+            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            i.setData(Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+            toast("在「耗电管理」里选：允许后台活动");
+        } catch (Throwable ignored) {
+            toast("打不开应用详情");
+        }
     }
 
     private void copyRestoreCommand() {

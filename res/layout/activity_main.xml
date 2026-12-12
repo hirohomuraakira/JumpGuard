@@ -296,7 +296,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="自启动 / 后台运行"
+                        android:text="自启动（开机自动拉起）"
                         android:textColor="@color/text"
                         android:textSize="14sp" />
 
@@ -305,13 +305,76 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="需在系统设置里允许"
+                        android:text="设置 → 应用 → 自启动 → 打开「跳转卫士」"
                         android:textColor="@color/amber"
                         android:textSize="11sp" />
                 </LinearLayout>
 
                 <TextView
+                    android:id="@+id/btn_boot_copy"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_btn_ghost"
+                    android:paddingStart="12dp"
+                    android:paddingTop="7dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="7dp"
+                    android:text="复制"
+                    android:textColor="@color/text_sub"
+                    android:textSize="12sp" />
+
+                <TextView
                     android:id="@+id/btn_boot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_btn_ghost"
+                    android:paddingStart="14dp"
+                    android:paddingTop="7dp"
+                    android:paddingEnd="14dp"
+                    android:paddingBottom="7dp"
+                    android:text="去设置"
+                    android:textColor="@color/brand"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="12dp"
+                android:background="@color/line" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="后台运行（耗电管理）"
+                        android:textColor="@color/text"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="应用详情 → 耗电管理 → 允许后台活动"
+                        android:textColor="@color/text_sub"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/btn_appdetail"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_btn_ghost"
@@ -319,7 +382,7 @@
                     android:paddingTop="7dp"
                     android:paddingEnd="14dp"
                     android:paddingBottom="7dp"
-                    android:text="去设置"
+                    android:text="应用详情"
                     android:textColor="@color/brand"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -378,7 +441,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:text="还要在「设置 → 电池 → 应用耗电管理」里允许后台运行，并下拉最近任务卡片锁定。"
+                android:text="前三项都过了才算真正常驻。ColorOS 的自启动页被系统签名权限锁着，只能手动开一次。"
                 android:textColor="@color/text_sub"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -713,7 +776,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
             android:lineSpacingExtra="4dp"
-            android:text="如果拦截突然失效：多半是被系统清理了。设置 → 电池 → 应用耗电管理 → 跳转卫士 → 允许后台活动、允许自启动，再在最近任务里给它加锁。"
+            android:text="如果拦截突然失效：多半是被系统清理了。上面「后台存活与自启动」三行都过了，才算真正常驻。"
             android:textColor="@color/amber"
             android:textSize="11sp" />
     </LinearLayout>

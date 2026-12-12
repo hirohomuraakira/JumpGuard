@@ -188,6 +188,15 @@ JumpGuard/
 
 ## 十一、更新记录
 
+### 2.6（把「自启动 / 后台运行」的入口改对）
+
+- **查清了 ColorOS 17 的真实位置**：自启动页是 `com.oplus.battery/com.oplus.startupapp.view.StartupAppListActivity`（不是 `com.coloros.safecenter`），入口在 **设置 → 应用 → 自启动**，同一页下面还有「关联启动」
+- **为什么以前点了没用**：那个页面被 `oplus.permission.OPLUS_COMPONENT_SAFE`（`prot=signature`）锁住，第三方应用 `startActivity` 直接被 `SecurityException` 顶回来，adb（uid 2000）也一样；旧版本的四条组件全不在 ColorOS 17 上，所以只会兜底到应用详情，用户在那就找不到开关
+- **首页那一行重做**：标题改成「自启动（开机自动拉起）」，副标题直接写路径「设置 → 应用 → 自启动 → 打开『跳转卫士』」，右侧加「复制」把路径放剪贴板，「去设置」先试真实组件、被挡就退回设置首页并 toast 提示
+- **新增一行「后台运行（耗电管理）」**：说明「应用详情 → 耗电管理 → 允许后台活动」，按钮直接打开本应用详情页（这个是系统允许的）
+- **无障碍自动恢复真的可用了**：`WRITE_SECURE_SETTINGS` 在本机已是 `granted=true`（重装保留）。实测 `am force-stop` 后 `accessibility_enabled` 变 0、服务解绑，发一条 `REVIVE` 广播就能写回 `1` 并重新绑定——不再需要手动开
+- 实测：adb 手动把「跳转卫士」在自启动列表里打开后，`允许自启动` 从 9 个变 10 个；`pm grant` 仍被拒（所以新装机器还得靠这个开关）
+
 ### 2.5（后台存活与自启动）
 
 - **开机自启**：新增 `BootReceiver`，监听 `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED`，开机或升级后自动拉起常驻服务
