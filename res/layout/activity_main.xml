@@ -441,7 +441,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:text="前三项都过了才算真正常驻。ColorOS 的自启动页被系统签名权限锁着，只能手动开一次。"
+                android:text="前三项都过了才算真正常驻。同页的「关联启动」保持关闭：它管的是“被别的应用拉起”，开了只会白耗电。"
                 android:textColor="@color/text_sub"
                 android:textSize="11sp" />
         </LinearLayout>

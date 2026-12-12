@@ -188,6 +188,13 @@ JumpGuard/
 
 ## 十一、更新记录
 
+### 2.6.1（把「关联启动」的结论写进界面）
+
+- 查了 ColorOS 17 的关联启动页：**允许 7 个**（拼多多 / QQ / 钱包 / 手机搬家 / 微信 / 支付宝 / 主题商店），跳转卫士在「禁止 120 个」里
+- 结论是**保持关闭**，理由：关联启动管的是「被别的应用拉起」，不是自己启动。卫士的复活链是自启动 + AlarmManager 心跳 + `BOOT_COMPLETED`，全都不走这条路；开着只会让任意应用能把卫士顶起来，白耗电
+- 实测反证：关联启动保持关闭的状态下，`am force-stop` 之后发一条 `REVIVE` 广播，`accessibility_enabled` 照样从 0 写回 1 并重新绑定
+- 首页「后台存活与自启动」卡片脚注补了这句话，避免以后又去纠结这一项
+
 ### 2.6（把「自启动 / 后台运行」的入口改对）
 
 - **查清了 ColorOS 17 的真实位置**：自启动页是 `com.oplus.battery/com.oplus.startupapp.view.StartupAppListActivity`（不是 `com.coloros.safecenter`），入口在 **设置 → 应用 → 自启动**，同一页下面还有「关联启动」
