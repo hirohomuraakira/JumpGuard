@@ -47,7 +47,16 @@ public final class Prefs {
     }
 
     public static float shakeThreshold(Context c) {
-        return sp(c).getFloat("shake", 3.2f);
+        SharedPreferences p = sp(c);
+        float v = p.getFloat("shake", 8.0f);
+        // 2.2 换了新标尺（旧版 4.5/3.2/2.2 太灵敏，走路都会触发），升级时迁移一次
+        if (!p.getBoolean("shake_v2", false)) {
+            if (v < 5.5f) {
+                v = 8.0f;
+            }
+            p.edit().putFloat("shake", v).putBoolean("shake_v2", true).apply();
+        }
+        return v;
     }
 
     public static void setShakeThreshold(Context c, float v) {
@@ -277,3 +286,4 @@ public final class Prefs {
         }
     }
 }
+

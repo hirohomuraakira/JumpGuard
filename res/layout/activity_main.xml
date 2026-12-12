@@ -302,7 +302,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
-                android:text="检测到摇晃后 2.5 秒内的跳转一律判定为摇一摇广告"
+                android:text="只认来回甩动（连续两个波峰）；走路、拿起手机不算"
                 android:textColor="@color/text_sub"
                 android:textSize="11.5sp" />
 

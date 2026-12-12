@@ -131,21 +131,21 @@ public class MainActivity extends Activity {
         chipSensLow.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                Prefs.setShakeThreshold(MainActivity.this, 4.5f);
+                Prefs.setShakeThreshold(MainActivity.this, 11.0f);
                 refreshSens();
             }
         });
         chipSensMid.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                Prefs.setShakeThreshold(MainActivity.this, 3.2f);
+                Prefs.setShakeThreshold(MainActivity.this, 8.0f);
                 refreshSens();
             }
         });
         chipSensHigh.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                Prefs.setShakeThreshold(MainActivity.this, 2.2f);
+                Prefs.setShakeThreshold(MainActivity.this, 5.5f);
                 refreshSens();
             }
         });
@@ -242,9 +242,9 @@ public class MainActivity extends Activity {
 
     private void refreshSens() {
         float t = Prefs.shakeThreshold(this);
-        applyChip(chipSensLow, t >= 4.0f);
-        applyChip(chipSensMid, t >= 2.8f && t < 4.0f);
-        applyChip(chipSensHigh, t < 2.8f);
+        applyChip(chipSensLow, t >= 9.5f);
+        applyChip(chipSensMid, t >= 7.0f && t < 9.5f);
+        applyChip(chipSensHigh, t < 7.0f);
     }
 
     private void applyChip(TextView v, boolean on) {
@@ -508,3 +508,4 @@ public class MainActivity extends Activity {
         Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
     }
 }
+

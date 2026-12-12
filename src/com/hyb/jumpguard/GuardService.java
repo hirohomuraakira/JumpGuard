@@ -48,7 +48,11 @@ public class GuardService extends AccessibilityService implements SensorEventLis
 
     private long lastClickAt;
     private long lastShakeAt;
-    private float shakeThresholdCache = 3.2f;
+    /** 摇一摇：波峰计数、上一个波峰时刻、判定有效期 */
+    private int peakCount;
+    private long lastPeakAt;
+    private long shakeUntil;
+    private float shakeThresholdCache = 8.0f;
     private long shakeThresholdAt;
     private long lastTouchAt;
     private boolean touchSeen;
@@ -66,6 +70,9 @@ public class GuardService extends AccessibilityService implements SensorEventLis
     private Runnable pendingBack1;
     private Runnable pendingBack2;
     private String backTarget;
+    /** 最近一次拦截的目标与时刻，用于防止「拦下→被顶回→又被拉起」的循环被当成返回 */
+    private String lastBlockedPkg;
+    private long lastBlockedAt;
 
     /* ================= 生命周期 ================= */
 
@@ -126,8 +133,26 @@ public class GuardService extends AccessibilityService implements SensorEventLis
             float z = event.values[2];
             double mag = Math.sqrt(x * x + y * y + z * z);
             double net = Math.abs(mag - SensorManager.GRAVITY_EARTH);
-            if (net > shakeThreshold()) {
-                lastShakeAt = SystemClock.elapsedRealtime();
+            if (net <= shakeThreshold()) {
+                return;
+            }
+            long now = SystemClock.elapsedRealtime();
+            // 同一次抖动会连续几十个采样点超阈值，这里按「波峰」计：至少隔 120ms
+            if (lastPeakAt > 0 && now - lastPeakAt < 120) {
+                return;
+            }
+            if (lastPeakAt > 0 && now - lastPeakAt < 900) {
+                peakCount++;
+            } else {
+                peakCount = 1;
+            }
+            lastPeakAt = now;
+            // 真正的「摇一摇」是来回甩：至少两个波峰。
+            // 走路、拿起手机、放桌上震动都只有零散单峰，不再算数。
+            if (peakCount >= 2) {
+                shakeUntil = now + 1800;
+                peakCount = 0;
+                lastPeakAt = 0;
             }
         } catch (Throwable ignored) {
         }
@@ -238,10 +263,14 @@ public class GuardService extends AccessibilityService implements SensorEventLis
             backTarget = null;
         }
 
-        // 两步返回：当前目标是「上一个前台」→ 用户按了返回键，不是跳转
+        // 两步返回：当前目标是「上一个前台」，且那个应用只是短暂路过（<10 秒），
+        // 才算用户按了返回键。待久了再回来属于正常切换，交给评分判断。
         String back = prevPkg;
         prevPkg = prev;
-        boolean cameBack = back != null && pkg.equals(back);
+        boolean cameBack = back != null && pkg.equals(back)
+                && (prevSince == 0 || now - prevSince < 10000)
+                // 刚被我们拦下的目标，3 秒内又被拉起，不能当成返回放行
+                && !(pkg.equals(lastBlockedPkg) && now - lastBlockedAt < 4000);
 
         Diag.w("win " + prev + " -> " + pkg
                 + " prevDur=" + (prevSince == 0 ? -1 : now - prevSince)
@@ -279,14 +308,6 @@ public class GuardService extends AccessibilityService implements SensorEventLis
             visit(pkg, now);
             return;
         }
-        // 摇一摇是物理动作，优先级最高：不管有没有点击、是不是刚离开系统界面，都算广告
-        boolean shaking = lastShakeAt > 0 && now - lastShakeAt < 2500;
-        if (shaking) {
-            recent.remove(pkg);
-            block(prev, pkg, "摇一摇触发 · 强制拦截");
-            return;
-        }
-
         // 刚离开通知栏/锁屏（点消息进入应用）：一定是用户自己点的
         if (lastSysUiAt > 0 && now - lastSysUiAt < 4000) {
             Diag.w("from system ui " + pkg);
@@ -294,7 +315,7 @@ public class GuardService extends AccessibilityService implements SensorEventLis
             return;
         }
 
-        // 返回上一级（按返回键回到上一个应用）
+        // 返回上一级（按返回键回到上一个应用）：永远放行，哪怕手机同时在晃
         if (cameBack) {
             visit(pkg, now);
             return;
@@ -311,11 +332,16 @@ public class GuardService extends AccessibilityService implements SensorEventLis
         long lastInput = Math.max(lastClickAt, lastTouchAt);
         // 2.5 秒：点通知到应用真正起来有动画和冷启动延迟，窗口放宽一点
         boolean inputJustNow = lastInput > 0 && now - lastInput < 2500;
+        boolean shaken = now < shakeUntil;
         long prevDur = prevSince == 0 ? Long.MAX_VALUE : now - prevSince;
 
         int score = 0;
         List<String> why = new ArrayList<>();
 
+        if (shaken) {
+            score += 6;
+            why.add("摇一摇");
+        }
         if (prevDur < 2500) {
             score += 3;
             why.add("刚打开就跳");
@@ -330,15 +356,18 @@ public class GuardService extends AccessibilityService implements SensorEventLis
         }
         if (inputJustNow) {
             score -= 6;
-//            why.add("刚点过屏幕");
         }
         if (Prefs.isAllowedTarget(this, pkg)) {
             score -= 5;
-//            why.add("目标在白名单");
         }
 
+        // 必须有「广告形态」证据：摇一摇，或者刚打开就跳。
+        // 只有「没人碰屏幕」绝不能单独触发——ColorOS 上大量点击不上报，
+        // 拿它单独判定就是会误伤从通知栏点消息这类正常操作。
+        boolean adShape = shaken || prevDur < 2500;
+
         String detail = join(why) + " · " + score + "分/" + threshold + "分";
-        if (score >= threshold) {
+        if (score >= threshold && adShape) {
             recent.remove(pkg);
             block(prev, pkg, detail);
         } else {
@@ -385,6 +414,8 @@ public class GuardService extends AccessibilityService implements SensorEventLis
         Prefs.bumpBlocked(this, src);
         Prefs.addLog(this, src, dst, reason, "已拦截");
         backTarget = dst;
+        lastBlockedPkg = dst;
+        lastBlockedAt = SystemClock.elapsedRealtime();
 
         main.postDelayed(pendingBack1 = new Runnable() {
             @Override
@@ -488,3 +519,4 @@ public class GuardService extends AccessibilityService implements SensorEventLis
         return out;
     }
 }
+
