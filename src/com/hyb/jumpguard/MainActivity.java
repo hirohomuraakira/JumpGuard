@@ -3,6 +3,8 @@ package com.hyb.jumpguard;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -11,6 +13,7 @@ import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
@@ -42,6 +45,7 @@ public class MainActivity extends Activity {
     private Switch swEnable;
     private TextView tvSwitchDesc;
     private LinearLayout boxPairs, boxLogs;
+    private TextView tvBattery, tvBoot, tvRestore;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -62,6 +66,33 @@ public class MainActivity extends Activity {
         swEnable = findViewById(R.id.sw_enable);
         boxPairs = findViewById(R.id.box_pairs);
         boxLogs = findViewById(R.id.box_logs);
+
+        tvBattery = findViewById(R.id.tv_battery_state);
+        tvBoot = findViewById(R.id.tv_boot_state);
+        tvRestore = findViewById(R.id.tv_restore_state);
+
+        findViewById(R.id.btn_battery).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                askBatteryWhitelist();
+            }
+        });
+        findViewById(R.id.btn_boot).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openAutoStartSettings();
+            }
+        });
+        findViewById(R.id.btn_restore).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (BootReceiver.Accessibility.canRestore(MainActivity.this)) {
+                    toast("已授权，重启或升级后会自动恢复无障碍");
+                } else {
+                    copyRestoreCommand();
+                }
+            }
+        });
 
         chipStrict = findViewById(R.id.chip_strict);
         chipNormal = findViewById(R.id.chip_normal);
@@ -222,8 +253,107 @@ public class MainActivity extends Activity {
 
         refreshMode();
         refreshSens();
+        refreshAlive();
         renderLists();
         renderLogs();
+    }
+
+    /* ---------------- 后台存活 ---------------- */
+
+    private void refreshAlive() {
+        boolean ignoring = false;
+        try {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            ignoring = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+        } catch (Throwable ignored) {
+        }
+        tvBattery.setText(ignoring ? "已加入白名单 · 息屏不会被清理" : "未加入 · 息屏可能被清理");
+        tvBattery.setTextColor(getColor(ignoring ? R.color.ok : R.color.amber));
+
+        boolean can = BootReceiver.Accessibility.canRestore(this);
+        tvRestore.setText(can ? "已授权 · 重启或升级后自动恢复" : "未授权 · 被系统关掉后要手动开");
+        tvRestore.setTextColor(getColor(can ? R.color.ok : R.color.amber));
+
+        tvBoot.setText("点右侧进入系统自启动管理");
+        tvBoot.setTextColor(getColor(R.color.amber));
+    }
+
+    private void askBatteryWhitelist() {
+        try {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            if (pm != null && pm.isIgnoringBatteryOptimizations(getPackageName())) {
+                toast("已经在电池优化白名单里了");
+                return;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+            i.setData(Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                toast("在列表里把「跳转卫士」设为不优化");
+            } catch (Exception e2) {
+                toast("打不开电池设置");
+            }
+        }
+    }
+
+    private void openAutoStartSettings() {
+        String[][] targets = {
+                {"com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"},
+                {"com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"},
+                {"com.oplus.safecenter", "com.oplus.safecenter.startupapp.StartupAppListActivity"},
+                {"com.oplus.battery", "com.oplus.powermanager.fuelgaue.PowerUsageModelActivity"},
+        };
+        for (String[] t : targets) {
+            try {
+                Intent i = new Intent();
+                i.setComponent(new ComponentName(t[0], t[1]));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                toast("在自启动管理里允许「跳转卫士」");
+                return;
+            } catch (Throwable ignored) {
+            }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("ColorOS 要开两处")
+                .setMessage("1. 设置 → 应用 → 自启动管理 → 允许「跳转卫士」\n\n"
+                        + "2. 设置 → 电池 → 应用耗电管理 → 跳转卫士 → 允许后台运行\n\n"
+                        + "另外在最近任务里下拉卡片可以锁定后台。")
+                .setPositiveButton("打开应用详情", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface dialog, int which) {
+                        try {
+                            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                            i.setData(Uri.parse("package:" + getPackageName()));
+                            startActivity(i);
+                        } catch (Exception ignored) {
+                        }
+                    }
+                })
+                .setNegativeButton("知道了", null)
+                .show();
+    }
+
+    private void copyRestoreCommand() {
+        final String cmd = BootReceiver.Accessibility.adbCommand(this);
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText("jumpguard-adb", cmd));
+            }
+        } catch (Throwable ignored) {
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("让它重启后自己恢复")
+                .setMessage("手机开着 USB 调试，在电脑上执行一次：\n\n" + cmd
+                        + "\n\n命令已复制。授权之后，系统把无障碍关掉时它会自己写回去。")
+                .setPositiveButton("知道了", null)
+                .show();
     }
 
     private void refreshMode() {
