@@ -393,11 +393,14 @@ public class GuardService extends AccessibilityService implements SensorEventLis
         }
         String s = cls.toLowerCase(Locale.US);
         String simple = s.substring(s.lastIndexOf('.') + 1);
+        // 注意：「LauncherUI」「MainActivity」这类是主界面，不能当成开屏页
+        if (simple.contains("launcher") || simple.contains("mainactivity")) {
+            return false;
+        }
         return simple.contains("splash") || simple.contains("welcome")
-                || simple.contains("loading") || simple.contains("launch")
-                || simple.contains("guide") || simple.contains("advert")
-                || simple.equals("adactivity") || simple.startsWith("ad_")
-                || simple.contains("openscreen");
+                || simple.contains("loading") || simple.contains("advert")
+                || simple.contains("openscreen")
+                || simple.equals("adactivity") || simple.startsWith("ad_");
     }
 
     /** 评分判定 */
